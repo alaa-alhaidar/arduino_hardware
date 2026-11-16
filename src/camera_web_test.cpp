@@ -5,7 +5,7 @@
 #include <ESP32Servo.h>
 #include <WiFi.h>
 #include <esp_camera.h>
-#include "secrets.h"
+#include "project_config.h"
 
 // GOOUUU ESP32-S3-CAM V1.5: Kamera-Pinout entspricht ESP32-S3-EYE.
 constexpr int CAM_PWDN = -1;
@@ -91,7 +91,8 @@ void applyServoCommand(const String &responseBody)
   Serial.printf("Servo-Befehl aus PWA: %u Grad.\n", servoAngle);
 }
 
-bool postJpeg(camera_fb_t *frame, const char *path, String *responseBody = nullptr)
+bool postJpeg(camera_fb_t *frame, const char *path,
+              String *responseBody = nullptr, int *statusCode = nullptr)
 {
   WiFiClient client;
   HTTPClient request;
@@ -104,6 +105,8 @@ bool postJpeg(camera_fb_t *frame, const char *path, String *responseBody = nullp
   request.addHeader("Content-Type", "image/jpeg");
   request.addHeader("Connection", "close");
   const int status = request.POST(frame->buf, frame->len);
+  if (statusCode != nullptr)
+    *statusCode = status;
   if (responseBody != nullptr && status > 0)
     *responseBody = request.getString();
   request.end();
@@ -170,7 +173,8 @@ void uploadFrameToRelay()
   }
 
   String responseBody;
-  const bool uploaded = postJpeg(frame, "/frame", &responseBody);
+  int statusCode = 0;
+  const bool uploaded = postJpeg(frame, "/frame", &responseBody, &statusCode);
   const size_t frameLength = frame->len;
   esp_camera_fb_return(frame);
 
@@ -178,8 +182,11 @@ void uploadFrameToRelay()
   {
     if (consecutiveUploadFailures < UINT8_MAX)
       ++consecutiveUploadFailures;
-    Serial.printf("Relay-Upload fehlgeschlagen (%u in Folge).\n",
-                  consecutiveUploadFailures);
+    Serial.printf("Relay-Upload fehlgeschlagen: HTTP/Client %d (%u in Folge)",
+                  statusCode, consecutiveUploadFailures);
+    if (!responseBody.isEmpty())
+      Serial.printf("; Antwort: %s", responseBody.c_str());
+    Serial.println();
   }
   else
   {

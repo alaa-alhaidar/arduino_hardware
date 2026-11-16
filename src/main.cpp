@@ -9,36 +9,32 @@
 #include <time.h>
 #include <cmath>
 #include "emqx_ca.h"
-#include "secrets.h"
+#include "project_config.h"
 
 // Verschlüsselte Verbindung zum privaten EMQX-Cloud-Broker.
-constexpr char MQTT_HOST[] = "jfa0c01f.ala.eu-central-1.emqxsl.com";
-constexpr uint16_t MQTT_PORT = 8883;
-constexpr char MQTT_TOPIC[] = "htw/alaa/iot2026/nano-01/telemetry";
-constexpr char MQTT_CONTROL_TOPIC[] =
-  "htw/alaa/iot2026/nano-01/commands/telemetry";
+constexpr uint32_t SEND_INTERVAL_MS = 30000; // time in milliseconds between sending telemetry data, 30 seconds
+constexpr uint32_t RETRY_INTERVAL_MS = 3000; // time in milliseconds between retrying failed connections, 3 seconds
 
-constexpr uint32_t SEND_INTERVAL_MS = 30000;
-constexpr uint32_t RETRY_INTERVAL_MS = 3000;
-
-WiFiClientSecure networkClient;
-PubSubClient mqttClient(networkClient);
-Adafruit_BME680 bme;
+WiFiClientSecure networkClient; // TLS-gesicherter TCP-Client für MQTT
+PubSubClient mqttClient(networkClient); // MQTT-Client, der den TLS-Client verwendet
+Adafruit_BME680 bme; // BME688-Sensorobjekt
 
 char bootId[37];
-uint32_t sequence = 0;
-uint32_t lastSendAt = 0;
-uint32_t lastWifiAttemptAt = 0;
-uint32_t lastMqttAttemptAt = 0;
-uint32_t lastSensorAttemptAt = 0;
+uint32_t sequence = 0; // sequence number for telemetry data
+uint32_t lastSendAt = 0; // time in milliseconds of the last successful telemetry send
+uint32_t lastWifiAttemptAt = 0; // time in milliseconds of the last WiFi connection attempt
+uint32_t lastMqttAttemptAt = 0; // time in milliseconds of the last MQTT connection attempt
+uint32_t lastSensorAttemptAt = 0; // time in milliseconds of the last sensor connection attempt
 bool sensorReady = false;
 bool telemetryEnabled = true;
 
+// Callback-Funktion für eingehende MQTT-Nachrichten auf dem Kontrollthema.
 void handleMqttMessage(char *topic, byte *payload, unsigned int length) {
-  if (strcmp(topic, MQTT_CONTROL_TOPIC) != 0) {
+  if (strcmp(topic, MQTT_CONTROL_TOPIC) != 0) { // Kontrollthema ignorieren
     return;
   }
 
+  // Payload in String umwandeln, um einfache Vergleichsoperationen zu ermöglichen.
   const String command(reinterpret_cast<char *>(payload), length);
   if (command == "stop") {
     telemetryEnabled = false;

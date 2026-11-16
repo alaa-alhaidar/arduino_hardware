@@ -65,3 +65,125 @@ setServer → connect → subscribe → loop → callback
                          |
                       publish
 ```
+
+In deinem Arduino-Code verwendest du einige dieser MQTT-Eigenschaften, aber nicht alle:
+
+| Eigenschaft aus der Folie | In deinem Code? | Stelle |
+|---|---:|---|
+| Lightweight Publish/Subscribe | Ja | `PubSubClient`, `publish()`, `subscribe()` |
+| Quality of Service | Teilweise | Subscription mit QoS 1 |
+| Keep-alive | Ja, indirekt | `mqttClient.loop()` |
+| Retained Messages | Ja | `publish(..., true)` |
+| Persistent Session | Nein | Verbindung verwendet standardmäßig Clean Session |
+| Last Will | Nein | Kein Will beim `connect()` angegeben |
+| `$SYS` Topics | Nein | Kein `$SYS/...`-Topic abonniert |
+
+### 1. Lightweight Publish/Subscribe
+
+Du verwendest die schlanke Arduino-Bibliothek `PubSubClient`:
+
+```cpp
+PubSubClient mqttClient(networkClient);
+```
+
+Siehe [main.cpp](/Users/alaa/Desktop/Projekt_Rechennetze/arduino-code/src/main.cpp:18).
+
+Der ESP32 veröffentlicht Sensordaten:
+
+```cpp
+mqttClient.publish(MQTT_TOPIC, payload, true);
+```
+
+Und abonniert Steuerbefehle:
+
+```cpp
+mqttClient.subscribe(MQTT_CONTROL_TOPIC, 1);
+```
+
+Damit kommunizieren die Geräte über Topics und müssen sich nicht direkt kennen.
+
+### 2. Quality of Service
+
+Beim Abonnieren verwendest du QoS 1:
+
+```cpp
+mqttClient.subscribe(MQTT_CONTROL_TOPIC, 1);
+```
+
+Siehe [main.cpp](/Users/alaa/Desktop/Projekt_Rechennetze/arduino-code/src/main.cpp:124).
+
+QoS 1 bedeutet grundsätzlich „at least once“: Die Nachricht wird bestätigt und kann im Fehlerfall erneut übertragen werden.
+
+Beim Veröffentlichen der Messwerte verwendet `PubSubClient` mit dieser `publish()`-Variante jedoch QoS 0:
+
+```cpp
+mqttClient.publish(MQTT_TOPIC, payload, true);
+```
+
+Das `true` steht hier nicht für QoS 1, sondern für **Retain**.
+
+### 3. Keep-alive
+
+Das wird durch folgenden Aufruf verarbeitet:
+
+```cpp
+mqttClient.loop();
+```
+
+Siehe [main.cpp](/Users/alaa/Desktop/Projekt_Rechennetze/arduino-code/src/main.cpp:218).
+
+`loop()` bearbeitet eingehende Nachrichten und sendet bei Bedarf MQTT-Ping-Pakete. Dadurch erkennen Client und Broker eine unterbrochene Verbindung. Du setzt keinen eigenen Keep-alive-Wert, daher gilt der Standardwert der Bibliothek.
+
+Zusätzlich prüfst du:
+
+```cpp
+mqttClient.connected()
+```
+
+und versuchst bei einem Abbruch eine neue Verbindung aufzubauen.
+
+### 4. Retained Messages
+
+Das hast du ausdrücklich implementiert:
+
+```cpp
+mqttClient.publish(MQTT_TOPIC, payload, true);
+```
+
+Siehe [main.cpp](/Users/alaa/Desktop/Projekt_Rechennetze/arduino-code/src/main.cpp:173).
+
+Der dritte Parameter `true` bedeutet: Der Broker speichert den letzten Messwert. Ein neuer Subscriber bekommt somit sofort den letzten bekannten Sensorwert und muss nicht bis zur nächsten Übertragung warten.
+
+### 5. Persistent Sessions
+
+Das verwendest du momentan nicht. Dein Verbindungsaufbau lautet:
+
+```cpp
+mqttClient.connect(clientId.c_str(), MQTT_USERNAME, MQTT_PASSWORD)
+```
+
+Dabei verwendet `PubSubClient` standardmäßig eine saubere Sitzung. Nach einer neuen Verbindung abonnierst du das Kontroll-Topic deshalb erneut.
+
+Außerdem ändert sich deine Client-ID nach jedem Neustart, weil sie aus einer neuen `bootId` erzeugt wird. Das verhindert ebenfalls eine dauerhafte MQTT-Sitzung.
+
+### 6. Last Will
+
+Ein Last Will ist nicht konfiguriert. Dafür müsste dein `connect()` zusätzliche Angaben enthalten, beispielsweise ein Status-Topic und die Nachricht `offline`.
+
+Momentan kann der Broker deshalb bei einem unerwarteten Ausfall keine automatische Offline-Nachricht für den ESP32 veröffentlichen.
+
+### 7. `$SYS` Topics
+
+Du abonnierst nur dein eigenes Kontroll-Topic:
+
+```cpp
+MQTT_CONTROL_TOPIC
+```
+
+Die Definition steht in [project_config.h](/Users/alaa/Desktop/Projekt_Rechennetze/arduino-code/include/project_config.h:13).
+
+Ein Broker-Topic wie `$SYS/broker/clients/connected` wird nicht verwendet.
+
+Kurz für deine Präsentation:
+
+> Im Projekt werden MQTT Publish/Subscribe, QoS 1 für Steuerbefehle, Keep-alive und Retained Messages eingesetzt. Persistent Sessions, Last Will und `$SYS`-Topics sind aktuell nicht implementiert.
