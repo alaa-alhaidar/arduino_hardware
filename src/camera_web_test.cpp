@@ -7,6 +7,7 @@
 #include <WiFiClientSecure.h>
 #include <esp_camera.h>
 #include "project_config.h"
+#include "wifi_profiles.h"
 
 // GOOUUU ESP32-S3-CAM V1.5: Kamera-Pinout entspricht ESP32-S3-EYE.
 constexpr int CAM_PWDN = -1;
@@ -45,9 +46,7 @@ uint32_t servoMovedAt = 0;
 // langsamer gesendet, damit sich die Verbindung erholen kann.
 constexpr uint32_t RELAY_INTERVAL_MS = 500;
 constexpr uint32_t DEGRADED_RELAY_INTERVAL_MS = 1500;
-constexpr uint32_t WIFI_RETRY_INTERVAL_MS = 5000;
 uint32_t lastRelayUploadAt = 0;
-uint32_t lastWifiRetryAt = 0;
 uint8_t consecutiveUploadFailures = 0;
 
 void startServo()
@@ -200,17 +199,6 @@ void uploadFrameToRelay()
   }
 }
 
-void maintainWifi()
-{
-  if (WiFi.status() == WL_CONNECTED)
-    return;
-  if (millis() - lastWifiRetryAt < WIFI_RETRY_INTERVAL_MS)
-    return;
-  lastWifiRetryAt = millis();
-  Serial.println("WLAN getrennt; neuer Verbindungsversuch ...");
-  WiFi.reconnect();
-}
-
 void setup()
 {
   Serial.begin(115200);
@@ -244,7 +232,6 @@ void setup()
   WiFi.mode(WIFI_STA);
   WiFi.persistent(false);
   WiFi.setSleep(false);
-  WiFi.setAutoReconnect(true);
   Serial.println("Suche sichtbare WLAN-Netze ...");
   const int networkCount = WiFi.scanNetworks();
   for (int index = 0; index < networkCount; ++index)
@@ -253,26 +240,13 @@ void setup()
                   WiFi.SSID(index).c_str(), WiFi.RSSI(index));
   }
   WiFi.scanDelete();
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.printf("Verbinde mit WLAN %s", WIFI_SSID);
-  const uint32_t wifiStartedAt = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - wifiStartedAt < 20000)
-  {
-    delay(500);
-    Serial.print('.');
-  }
-
-  if (WiFi.status() == WL_CONNECTED)
-    Serial.printf("\nKamera verbunden: %s\n",
-                  WiFi.localIP().toString().c_str());
-  else
-    Serial.println("\nWLAN noch nicht verbunden; Wiederholung läuft im Hintergrund.");
+  maintainWifiProfiles();
 }
 
 void loop()
 {
   updateServoPower();
-  maintainWifi();
+  maintainWifiProfiles();
   uploadFrameToRelay();
   delay(10);
 }

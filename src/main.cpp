@@ -10,6 +10,7 @@
 #include <cmath>
 #include "emqx_ca.h"
 #include "project_config.h"
+#include "wifi_profiles.h"
 
 // Verschlüsselte Verbindung zum privaten EMQX-Cloud-Broker.
 constexpr uint32_t SEND_INTERVAL_MS = 30000; // time in milliseconds between sending telemetry data, 30 seconds
@@ -22,7 +23,6 @@ Adafruit_BME680 bme; // BME688-Sensorobjekt
 char bootId[37];
 uint32_t sequence = 0; // sequence number for telemetry data
 uint32_t lastSendAt = 0; // time in milliseconds of the last successful telemetry send
-uint32_t lastWifiAttemptAt = 0; // time in milliseconds of the last WiFi connection attempt
 uint32_t lastMqttAttemptAt = 0; // time in milliseconds of the last MQTT connection attempt
 uint32_t lastSensorAttemptAt = 0; // time in milliseconds of the last sensor connection attempt
 bool sensorReady = false;
@@ -109,17 +109,6 @@ void formatUtcTimestamp(char *buffer, size_t bufferSize) {
   }
 
   strftime(buffer, bufferSize, "%Y-%m-%dT%H:%M:%SZ", &utcTime);
-}
-
-void connectWifi() {
-  if (WiFi.status() == WL_CONNECTED ||
-      millis() - lastWifiAttemptAt < RETRY_INTERVAL_MS) {
-    return;
-  }
-
-  lastWifiAttemptAt = millis();
-  Serial.printf("WLAN-Verbindung zu %s wird aufgebaut ...\n", WIFI_SSID);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
 void connectMqtt() {
@@ -224,12 +213,12 @@ void setup() {
 
   // UTC-Zeit über NTP; Berlin-Zeitzone ist für den UTC-Zeitstempel unerheblich.
   configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
-  connectWifi();
+  maintainWifiProfiles();
   connectSensor();
 }
 
 void loop() {
-  connectWifi();
+  maintainWifiProfiles();
 
   if (WiFi.status() == WL_CONNECTED) {
     connectMqtt();

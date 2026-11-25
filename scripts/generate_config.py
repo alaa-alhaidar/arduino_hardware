@@ -46,6 +46,8 @@ if ENV_FILE.is_file():
         raise ValueError(f"In .env fehlen Werte: {', '.join(missing)}")
 
     defaults = {
+        "WIFI_FALLBACK_SSID": "",
+        "WIFI_FALLBACK_PASSWORD": "",
         "MQTT_HOST": "jfa0c01f.ala.eu-central-1.emqxsl.com",
         "MQTT_PORT": "8883",
         "MQTT_TOPIC": "htw/alaa/iot2026/nano-01/telemetry",
@@ -59,6 +61,8 @@ if ENV_FILE.is_file():
     for key in (
         "WIFI_SSID",
         "WIFI_PASSWORD",
+        "WIFI_FALLBACK_SSID",
+        "WIFI_FALLBACK_PASSWORD",
         "MQTT_HOST",
         "MQTT_PORT",
         "MQTT_USERNAME",
