@@ -4,6 +4,7 @@
 #include <HTTPClient.h>
 #include <ESP32Servo.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <esp_camera.h>
 #include "project_config.h"
 
@@ -94,10 +95,12 @@ void applyServoCommand(const String &responseBody)
 bool postJpeg(camera_fb_t *frame, const char *path,
               String *responseBody = nullptr, int *statusCode = nullptr)
 {
-  WiFiClient client;
+  WiFiClientSecure client;
+  // Der kostenlose Quick-Tunnel kann Hostname und Zertifikatskette wechseln.
+  // HTTPS verschlüsselt den Transport; eine feste CA folgt mit stabilem Host.
+  client.setInsecure();
   HTTPClient request;
-  const String url = String("http://") + CAMERA_RELAY_HOST + ':' +
-                     CAMERA_RELAY_PORT + path;
+  const String url = String(CAMERA_RELAY_URL) + path;
   request.setConnectTimeout(1500);
   request.setTimeout(4000);
   request.begin(client, url);
@@ -242,6 +245,14 @@ void setup()
   WiFi.persistent(false);
   WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
+  Serial.println("Suche sichtbare WLAN-Netze ...");
+  const int networkCount = WiFi.scanNetworks();
+  for (int index = 0; index < networkCount; ++index)
+  {
+    Serial.printf("WLAN %d: %s (%d dBm)\n", index + 1,
+                  WiFi.SSID(index).c_str(), WiFi.RSSI(index));
+  }
+  WiFi.scanDelete();
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   Serial.printf("Verbinde mit WLAN %s", WIFI_SSID);
   const uint32_t wifiStartedAt = millis();

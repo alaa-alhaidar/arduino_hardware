@@ -28,6 +28,20 @@ uint32_t lastSensorAttemptAt = 0; // time in milliseconds of the last sensor con
 bool sensorReady = false;
 bool telemetryEnabled = true;
 
+void scanI2cBus() {
+  uint8_t devicesFound = 0;
+  for (uint8_t address = 1; address < 127; ++address) {
+    Wire.beginTransmission(address);
+    if (Wire.endTransmission() == 0) {
+      Serial.printf("I2C-Gerät gefunden: 0x%02X\n", address);
+      ++devicesFound;
+    }
+  }
+  if (devicesFound == 0) {
+    Serial.println("Keine I2C-Geräte gefunden (Nano ESP32: SDA=A4, SCL=A5).");
+  }
+}
+
 // Callback-Funktion für eingehende MQTT-Nachrichten auf dem Kontrollthema.
 void handleMqttMessage(char *topic, byte *payload, unsigned int length) {
   if (strcmp(topic, MQTT_CONTROL_TOPIC) != 0) { // Kontrollthema ignorieren
@@ -54,6 +68,7 @@ bool connectSensor() {
   sensorReady = bme.begin(0x76) || bme.begin(0x77);
   if (!sensorReady) {
     Serial.println("BME688 nicht an I2C-Adresse 0x76 oder 0x77 gefunden.");
+    scanI2cBus();
     return false;
   }
   bme.setTemperatureOversampling(BME680_OS_8X);
@@ -195,6 +210,13 @@ void setup() {
 
   createBootId();
   WiFi.mode(WIFI_STA);
+  Serial.println("Suche sichtbare WLAN-Netze ...");
+  const int networkCount = WiFi.scanNetworks();
+  for (int index = 0; index < networkCount; ++index) {
+    Serial.printf("WLAN %d: %s (%d dBm)\n", index + 1,
+                  WiFi.SSID(index).c_str(), WiFi.RSSI(index));
+  }
+  WiFi.scanDelete();
   networkClient.setCACert(EMQX_ROOT_CA);
   mqttClient.setServer(MQTT_HOST, MQTT_PORT);
   mqttClient.setCallback(handleMqttMessage);

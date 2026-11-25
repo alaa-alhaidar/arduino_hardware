@@ -37,7 +37,7 @@ if ENV_FILE.is_file():
     camera_build = "cam" in environment_name
     required = {"WIFI_SSID", "WIFI_PASSWORD"}
     required.update(
-        {"CAMERA_RELAY_HOST", "CAMERA_RELAY_PORT", "CAMERA_UPLOAD_TOKEN"}
+        {"CAMERA_RELAY_URL", "CAMERA_UPLOAD_TOKEN"}
         if camera_build
         else {"MQTT_USERNAME", "MQTT_PASSWORD"}
     )
@@ -54,7 +54,7 @@ if ENV_FILE.is_file():
     for key, value in defaults.items():
         config.setdefault(key, value)
 
-    integer_keys = {"MQTT_PORT", "CAMERA_RELAY_PORT"}
+    integer_keys = {"MQTT_PORT"}
     output = ["#pragma once", "", "// Automatisch aus .env erzeugt; nicht bearbeiten."]
     for key in (
         "WIFI_SSID",
@@ -65,8 +65,7 @@ if ENV_FILE.is_file():
         "MQTT_PASSWORD",
         "MQTT_TOPIC",
         "MQTT_CONTROL_TOPIC",
-        "CAMERA_RELAY_HOST",
-        "CAMERA_RELAY_PORT",
+        "CAMERA_RELAY_URL",
         "CAMERA_UPLOAD_TOKEN",
     ):
         if key not in config:
