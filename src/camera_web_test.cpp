@@ -36,10 +36,13 @@ constexpr int SERVO_MIN_PULSE_US = 500;
 // deshalb den sicheren rechten Endpunkt auf die logischen 180 Grad ab.
 constexpr int SERVO_MAX_PULSE_US = 1900;
 constexpr uint32_t SERVO_HOLD_TIME_MS = 700;
+constexpr uint32_t CAMERA_SETTLE_TIME_MS = 150;
+constexpr uint8_t CAMERA_FRAME_BUFFER_COUNT = 2;
 
 Servo servo;
 uint8_t servoAngle = 90;
 uint32_t servoMovedAt = 0;
+uint8_t framesToDiscard = CAMERA_FRAME_BUFFER_COUNT;
 
 // Zwei Bilder/s sind für die PWA flüssig genug und bleiben auch bei einem
 // schwächeren 2,4-GHz-WLAN stabil. Nach mehreren Fehlern wird automatisch
@@ -88,6 +91,7 @@ void applyServoCommand(const String &responseBody)
     servo.attach(SERVO_PIN, SERVO_MIN_PULSE_US, SERVO_MAX_PULSE_US);
   servo.write(servoAngle);
   servoMovedAt = millis();
+  framesToDiscard = CAMERA_FRAME_BUFFER_COUNT;
   Serial.printf("Servo-Befehl aus PWA: %u Grad.\n", servoAngle);
 }
 
@@ -141,7 +145,7 @@ bool startCamera()
   config.frame_size = FRAMESIZE_VGA;
   // Größere Zahl bedeutet stärkere JPEG-Kompression und kleinere WLAN-Pakete.
   config.jpeg_quality = 18;
-  config.fb_count = 2;
+  config.fb_count = CAMERA_FRAME_BUFFER_COUNT;
   config.fb_location = CAMERA_FB_IN_PSRAM;
   config.grab_mode = CAMERA_GRAB_LATEST;
 
@@ -160,12 +164,27 @@ void uploadFrameToRelay()
   {
     return;
   }
+  if (millis() - servoMovedAt < SERVO_HOLD_TIME_MS + CAMERA_SETTLE_TIME_MS)
+    return;
   const uint32_t interval = consecutiveUploadFailures >= 3
                                 ? DEGRADED_RELAY_INTERVAL_MS
                                 : RELAY_INTERVAL_MS;
   if (millis() - lastRelayUploadAt < interval)
     return;
   lastRelayUploadAt = millis();
+
+  // Gepufferte Bilder können noch aus der Zeit der Bewegung stammen.
+  while (framesToDiscard > 0)
+  {
+    camera_fb_t *bufferedFrame = esp_camera_fb_get();
+    if (bufferedFrame == nullptr)
+    {
+      Serial.println("Relay-Upload: Kamerapuffer konnte nicht geleert werden.");
+      return;
+    }
+    esp_camera_fb_return(bufferedFrame);
+    --framesToDiscard;
+  }
 
   camera_fb_t *frame = esp_camera_fb_get();
   if (frame == nullptr)
@@ -216,19 +235,6 @@ void setup()
   {
     Serial.printf("Sensor PID: 0x%02x\n", sensor->id.PID);
   }
-  Serial.println("Teste erstes Kamerabild ...");
-  camera_fb_t *testFrame = esp_camera_fb_get();
-  if (testFrame == nullptr)
-  {
-    Serial.println("FEHLER: Sensor erkannt, aber kein Bildsignal empfangen.");
-  }
-  else
-  {
-    Serial.printf("Testbild empfangen: %u Bytes\n",
-                  static_cast<unsigned>(testFrame->len));
-    esp_camera_fb_return(testFrame);
-  }
-
   WiFi.mode(WIFI_STA);
   WiFi.persistent(false);
   WiFi.setSleep(false);
