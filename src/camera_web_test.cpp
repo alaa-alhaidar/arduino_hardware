@@ -35,6 +35,8 @@ constexpr int SERVO_MIN_PULSE_US = 500;
 // und verursacht durch den hohen Strom einen ESP32-Neustart. 1900 us bilden
 // deshalb den sicheren rechten Endpunkt auf die logischen 180 Grad ab.
 constexpr int SERVO_MAX_PULSE_US = 1900;
+// Bei 180 Grad zittert die montierte Kamera. 170 Grad liefen im Test ruhig.
+constexpr int SERVO_MAX_ANGLE = 170;
 constexpr uint32_t SERVO_HOLD_TIME_MS = 700;
 constexpr uint32_t CAMERA_SETTLE_TIME_MS = 150;
 constexpr uint8_t CAMERA_FRAME_BUFFER_COUNT = 2;
@@ -83,10 +85,12 @@ void applyServoCommand(const String &responseBody)
   if (colonPosition < 0)
     return;
   const int requestedAngle = responseBody.substring(colonPosition + 1).toInt();
-  if (requestedAngle < 0 || requestedAngle > 180 ||
-      requestedAngle == servoAngle)
+  if (requestedAngle < 0 || requestedAngle > 180)
     return;
-  servoAngle = static_cast<uint8_t>(requestedAngle);
+  const int targetAngle = min(requestedAngle, SERVO_MAX_ANGLE);
+  if (targetAngle == servoAngle)
+    return;
+  servoAngle = static_cast<uint8_t>(targetAngle);
   if (!servo.attached())
     servo.attach(SERVO_PIN, SERVO_MIN_PULSE_US, SERVO_MAX_PULSE_US);
   servo.write(servoAngle);
